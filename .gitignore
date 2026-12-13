@@ -1,4 +1,5 @@
 /target/
 /test/
-/src/main.exe
-/src/main.pdb
+src/main.exe
+src/main.pdb
+notas.txt
