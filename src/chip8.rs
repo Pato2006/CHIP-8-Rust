@@ -112,6 +112,9 @@ impl Chip8 {
                 self.sp -= 1;
                 self.pc = self.pila[self.sp as usize];
             }
+            (0x0, _) => {
+                // 0nnn: ignorado en intérpretes modernos de CHIP-8
+            }
             (0x1, _) => {
                 // Saltar a la dirección nnn
                 self.pc = nnn;
@@ -186,6 +189,10 @@ impl Chip8 {
             (0xA, _) => {
                 // I = nnn
                 self.indice = nnn;
+            }
+            (0xB, _) => {
+                // Bnnn: PC = nnn + V0
+                self.pc = nnn.wrapping_add(self.registros[0] as u16);
             }
             (0xC, _) => {
                 let aleatorio = self.siguiente_aleatorio();
