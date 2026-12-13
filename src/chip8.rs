@@ -194,6 +194,7 @@ impl Chip8 {
                 }
             }
             (0xF, _) => match (opcode & 0x00FF) as u8 {
+                0x07 => self.registros[x] = self.delay_timer,
                 0x15 => self.delay_timer = self.registros[x],
                 0x18 => self.sound_timer = self.registros[x],
                 0x29 => {
