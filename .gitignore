@@ -1,1 +1,4 @@
-/target
+/target/
+/test/
+/src/main.exe
+/src/main.pdb
