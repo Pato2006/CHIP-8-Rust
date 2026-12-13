@@ -2,6 +2,9 @@ use std::time::{Duration, Instant};
 
 use minifb::{Key, Window, WindowOptions};
 
+use rodio::source::{SineWave, Source};
+use rodio::{OutputStreamBuilder, Sink};
+
 mod chip8;
 use chip8::Chip8;
 
@@ -48,7 +51,26 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let mut buffer = vec![0u32; ANCHO * ALTO];
     let mut ultimo_tick = Instant::now();
+    //sonido
+    let mut stream = OutputStreamBuilder::open_default_stream()?;
+    stream.log_on_drop(false);
+    let sink = Sink::connect_new(stream.mixer());
 
+    let onda_cuadrada = SineWave::new(440.0)
+        .amplify(0.10)
+        .take_duration(Duration::from_secs(3600))
+        .repeat_infinite();
+
+    sink.append(onda_cuadrada);
+    sink.pause();
+    // configuracion de frecuencia y volumen
+    let onda_cuadrada = SineWave::new(440.0)
+        .amplify(0.10)
+        .take_duration(Duration::from_secs(3600))
+        .repeat_infinite();
+
+    sink.append(onda_cuadrada);
+    sink.pause();
     while window.is_open() && !window.is_key_down(Key::Escape) {
         actualizar_teclado(&window, &mut emu);
 
@@ -58,6 +80,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
             for _ in 0..CICLOS_POR_FRAME {
                 emu.avance();
+            }
+            //carga del sonido
+            if emu.sonido_activo() {
+                sink.play();
+            } else {
+                sink.pause();
             }
             emu.actualizar_timers();
         }

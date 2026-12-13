@@ -248,16 +248,9 @@ impl Chip8 {
         }
     }
 
-    pub fn imprimir_pantalla(&self) {
-        for y in 0..ALTO_PANTALLA {
-            for x in 0..ANCHO_PANTALLA {
-                let p = self.pantalla[y * ANCHO_PANTALLA + x];
-                print!("{}", if p == 1 { "#" } else { "." });
-            }
-            println!();
-        }
+    pub fn sonido_activo(&self) -> bool {
+        self.sound_timer > 0
     }
-
     //funcion fuente de datos
     pub fn cargar_fuente(&mut self) {
         let inicio = 0x050;
