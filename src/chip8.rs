@@ -34,6 +34,7 @@ pub struct Chip8 {
     pub sound_timer: u8,
     pub pantalla: [u8; ANCHO_PANTALLA * ALTO_PANTALLA],
     pub teclado: [bool; 16],
+    pub rng: u32,
 }
 
 impl Chip8 {
@@ -50,6 +51,7 @@ impl Chip8 {
             sound_timer: 0,
             pantalla: [0; ANCHO_PANTALLA * ALTO_PANTALLA],
             teclado: [false; 16],
+            rng: 0x12345678,
         }
     }
 
@@ -131,6 +133,11 @@ impl Chip8 {
                     self.pc += 2;
                 }
             }
+            (0x5, _) if (opcode & 0x000F) == 0 => {
+                if self.registros[x] == self.registros[y] {
+                    self.pc += 2;
+                }
+            }
             (0x6, _) => {
                 self.registros[x] = kk;
             }
@@ -163,6 +170,11 @@ impl Chip8 {
                     self.registros[x] = resta;
                     self.registros[0xF] = if !borrow { 1 } else { 0 };
                 }
+                0xE => {
+                    let msb = (self.registros[x] & 0x80) >> 7;
+                    self.registros[x] <<= 1;
+                    self.registros[0xF] = msb;
+                }
                 _ => println!("Opcode 8xy* sin implementar: {:#06X}", opcode),
             },
             (0x9, _) if (opcode & 0x000F) == 0 => {
@@ -176,8 +188,7 @@ impl Chip8 {
                 self.indice = nnn;
             }
             (0xC, _) => {
-                // Reemplaza por un RNG real (como `rand`) cuando quieras
-                let aleatorio: u8 = 0x5A;
+                let aleatorio = self.siguiente_aleatorio();
                 self.registros[x] = aleatorio & kk;
             }
             (0xD, _) => {
@@ -230,6 +241,13 @@ impl Chip8 {
                 }
             }
             (0xF, _) => match (opcode & 0x00FF) as u8 {
+                0x0A => {
+                    if let Some(tecla) = self.teclado.iter().position(|&pulsada| pulsada) {
+                        self.registros[x] = tecla as u8;
+                    } else {
+                        self.pc -= 2;
+                    }
+                }
                 0x07 => self.registros[x] = self.delay_timer,
                 0x15 => self.delay_timer = self.registros[x],
                 0x18 => self.sound_timer = self.registros[x],
@@ -274,5 +292,12 @@ impl Chip8 {
     pub fn cargar_fuente(&mut self) {
         let inicio = 0x050;
         self.ram[inicio..inicio + FUENTE_CHIP8.len()].copy_from_slice(&FUENTE_CHIP8);
+    }
+    //carga de elementos aleatorios
+    fn siguiente_aleatorio(&mut self) -> u8 {
+        self.rng ^= self.rng << 13;
+        self.rng ^= self.rng >> 17;
+        self.rng ^= self.rng << 5;
+        (self.rng & 0xFF) as u8
     }
 }
