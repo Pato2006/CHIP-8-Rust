@@ -3,6 +3,26 @@ use std::fs;
 pub const ANCHO_PANTALLA: usize = 64;
 pub const ALTO_PANTALLA: usize = 32;
 
+//fuente de datos
+const FUENTE_CHIP8: [u8; 80] = [
+    0xF0, 0x90, 0x90, 0x90, 0xF0, // 0
+    0x20, 0x60, 0x20, 0x20, 0x70, // 1
+    0xF0, 0x10, 0xF0, 0x80, 0xF0, // 2
+    0xF0, 0x10, 0xF0, 0x10, 0xF0, // 3
+    0x90, 0x90, 0xF0, 0x10, 0x10, // 4
+    0xF0, 0x80, 0xF0, 0x10, 0xF0, // 5
+    0xF0, 0x80, 0xF0, 0x90, 0xF0, // 6
+    0xF0, 0x10, 0x20, 0x40, 0x40, // 7
+    0xF0, 0x90, 0xF0, 0x90, 0xF0, // 8
+    0xF0, 0x90, 0xF0, 0x10, 0xF0, // 9
+    0xF0, 0x90, 0xF0, 0x90, 0x90, // A
+    0xE0, 0x90, 0xE0, 0x90, 0xE0, // B
+    0xF0, 0x80, 0x80, 0x80, 0xF0, // C
+    0xE0, 0x90, 0x90, 0x90, 0xE0, // D
+    0xF0, 0x80, 0xF0, 0x80, 0xF0, // E
+    0xF0, 0x80, 0xF0, 0x80, 0x80, // F
+];
+
 pub struct Chip8 {
     pub ram: [u8; 4096],
     pub registros: [u8; 16],
@@ -44,15 +64,52 @@ impl Chip8 {
         self.ram[inicio..inicio + bytes.len()].copy_from_slice(&bytes);
         self.pc = 0x200;
     }
+
+    pub fn avance(&mut self) {
+        let i = self.pc as usize;
+        let opcode = ((self.ram[i] as u16) << 8) | (self.ram[i + 1] as u16);
+        self.pc += 2;
+
+        let primero = ((opcode & 0xF000) >> 12) as u8;
+        let x = ((opcode & 0x0F00) >> 8) as usize;
+        let y = ((opcode & 0x00F0) >> 4) as usize;
+        let n = (opcode & 0x000F) as u8;
+        let kk = (opcode & 0x00FF) as u8;
+        let nnn = opcode & 0x0FFF;
+
+        self.ejecutar(opcode, primero, x, y, n, kk, nnn);
+    }
     fn ejecutar(&mut self, opcode: u16, primero: u8, x: usize, y: usize, n: u8, kk: u8, nnn: u16) {
         match (primero, opcode) {
             (_, 0x00E0) => {
                 // Limpiar pantalla
                 self.pantalla = [0; ANCHO_PANTALLA * ALTO_PANTALLA];
             }
+            (_, 0x00EE) => {
+                // Retornar de subrutina
+                self.sp -= 1;
+                self.pc = self.pila[self.sp as usize];
+            }
             (0x1, _) => {
                 // Saltar a la dirección nnn
                 self.pc = nnn;
+            }
+            (0x2, _) => {
+                // Llamar a subrutina en nnn
+                self.pila[self.sp as usize] = self.pc;
+                self.sp += 1;
+                self.pc = nnn;
+            }
+            (0x3, _) => {
+                // 3xkk: saltar siguiente instrucción si VX == kk
+                if self.registros[x] == kk {
+                    self.pc += 2;
+                }
+            }
+            (0x4, _) => {
+                if self.registros[x] != kk {
+                    self.pc += 2;
+                }
             }
             (0x6, _) => {
                 // VX = kk
@@ -62,9 +119,36 @@ impl Chip8 {
                 // VX = VX + kk (sin acarreo)
                 self.registros[x] = self.registros[x].wrapping_add(kk);
             }
+            (0x8, _) => match (opcode & 0x000F) as u8 {
+                0x0 => self.registros[x] = self.registros[y],
+                0x1 => self.registros[x] |= self.registros[y],
+                0x2 => self.registros[x] &= self.registros[y],
+                0x3 => self.registros[x] ^= self.registros[y],
+                0x4 => {
+                    let (suma, carry) = self.registros[x].overflowing_add(self.registros[y]);
+                    self.registros[x] = suma;
+                    self.registros[0xF] = if carry { 1 } else { 0 };
+                }
+                0x5 => {
+                    let (resta, borrow) = self.registros[x].overflowing_sub(self.registros[y]);
+                    self.registros[x] = resta;
+                    self.registros[0xF] = if !borrow { 1 } else { 0 };
+                }
+                0x7 => {
+                    let (resta, borrow) = self.registros[y].overflowing_sub(self.registros[x]);
+                    self.registros[x] = resta;
+                    self.registros[0xF] = if !borrow { 1 } else { 0 };
+                }
+                _ => println!("Opcode 8xy* sin implementar: {:#06X}", opcode),
+            },
             (0xA, _) => {
                 // I = nnn
                 self.indice = nnn;
+            }
+            (0xC, _) => {
+                // Reemplaza por un RNG real (como `rand`) cuando quieras
+                let aleatorio: u8 = 0x5A;
+                self.registros[x] = aleatorio & kk;
             }
             (0xD, _) => {
                 let x_base = (self.registros[x] as usize) % ANCHO_PANTALLA;
@@ -103,27 +187,46 @@ impl Chip8 {
                     }
                 }
             }
+            (0xE, _) if (opcode & 0x00FF) == 0x00A1 => {
+                let tecla = (self.registros[x] & 0x0F) as usize;
+                if !self.teclado[tecla] {
+                    self.pc += 2;
+                }
+            }
+            (0xF, _) => match (opcode & 0x00FF) as u8 {
+                0x15 => self.delay_timer = self.registros[x],
+                0x18 => self.sound_timer = self.registros[x],
+                0x29 => {
+                    let digito = (self.registros[x] & 0x0F) as u16;
+                    self.indice = 0x050 + digito * 5;
+                }
+                0x33 => {
+                    let val = self.registros[x];
+                    let i = self.indice as usize;
+                    self.ram[i] = val / 100;
+                    self.ram[i + 1] = (val / 10) % 10;
+                    self.ram[i + 2] = val % 10;
+                }
+                0x55 => {
+                    let i = self.indice as usize;
+                    for idx in 0..=x {
+                        self.ram[i + idx] = self.registros[idx];
+                    }
+                }
+                0x65 => {
+                    let i = self.indice as usize;
+                    for idx in 0..=x {
+                        self.registros[idx] = self.ram[i + idx];
+                    }
+                }
+                _ => println!("Opcode Fx** sin implementar: {:#06X}", opcode),
+            },
             _ => {
                 println!("Opcode sin implementar todavía: {:#06X}", opcode);
             }
         }
     }
 
-    pub fn avance(&mut self) {
-        let i = self.pc as usize;
-        let opcode = ((self.ram[i] as u16) << 8) | (self.ram[i + 1] as u16);
-        self.pc += 2;
-
-        let primero = ((opcode & 0xF000) >> 12) as u8;
-        let x = ((opcode & 0x0F00) >> 8) as usize;
-        let y = ((opcode & 0x00F0) >> 4) as usize;
-        let n = (opcode & 0x000F) as u8;
-        let kk = (opcode & 0x00FF) as u8;
-        let nnn = opcode & 0x0FFF;
-
-        self.ejecutar(opcode, primero, x, y, n, kk, nnn);
-    }
-    
     pub fn imprimir_pantalla(&self) {
         for y in 0..ALTO_PANTALLA {
             for x in 0..ANCHO_PANTALLA {
@@ -132,5 +235,11 @@ impl Chip8 {
             }
             println!();
         }
+    }
+
+    //funcion fuente de datos
+    pub fn cargar_fuente(&mut self) {
+        let inicio = 0x050;
+        self.ram[inicio..inicio + FUENTE_CHIP8.len()].copy_from_slice(&FUENTE_CHIP8);
     }
 }

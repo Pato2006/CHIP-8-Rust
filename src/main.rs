@@ -1,11 +1,14 @@
 mod chip8;
 use chip8::Chip8;
+
 fn main() {
     let mut emulador = Chip8::new();
-    emulador.cargar_rom("../test/IBM_logo.ch8");
+    emulador.cargar_fuente();
+    emulador.cargar_rom("../test/PONG");
 
-    for _ in 0..20 {
+    for _ in 0..500 {
         emulador.avance();
     }
+
     emulador.imprimir_pantalla();
 }
