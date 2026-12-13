@@ -52,6 +52,26 @@ impl Chip8 {
             teclado: [false; 16],
         }
     }
+
+    pub fn pantalla(&self) -> &[u8] {
+        &self.pantalla
+    }
+
+    pub fn set_tecla(&mut self, indice: usize, presionada: bool) {
+        if indice < self.teclado.len() {
+            self.teclado[indice] = presionada;
+        }
+    }
+
+    pub fn actualizar_timers(&mut self) {
+        if self.delay_timer > 0 {
+            self.delay_timer -= 1;
+        }
+        if self.sound_timer > 0 {
+            self.sound_timer -= 1;
+        }
+    }
+
     pub fn cargar_rom(&mut self, ruta: &str) {
         let bytes = fs::read(ruta).expect("No se pudo leer la ROM");
         let inicio = 0x200;
