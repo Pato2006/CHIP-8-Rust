@@ -41,7 +41,7 @@ fn actualizar_teclado(window: &Window, emu: &mut Chip8) {
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut emu = Chip8::new();
     emu.cargar_fuente();
-    emu.cargar_rom("test/PONG");
+    emu.cargar_rom("test/TETRIS");
 
     let mut options = WindowOptions::default();
     options.scale = minifb::Scale::X16;

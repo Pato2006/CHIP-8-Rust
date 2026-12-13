@@ -132,7 +132,6 @@ impl Chip8 {
                 }
             }
             (0x6, _) => {
-                // VX = kk
                 self.registros[x] = kk;
             }
             (0x7, _) => {
@@ -154,6 +153,11 @@ impl Chip8 {
                     self.registros[x] = resta;
                     self.registros[0xF] = if !borrow { 1 } else { 0 };
                 }
+                0x6 => {
+                    let lsb = self.registros[x] & 0x01;
+                    self.registros[x] >>= 1;
+                    self.registros[0xF] = lsb;
+                }
                 0x7 => {
                     let (resta, borrow) = self.registros[y].overflowing_sub(self.registros[x]);
                     self.registros[x] = resta;
@@ -161,6 +165,12 @@ impl Chip8 {
                 }
                 _ => println!("Opcode 8xy* sin implementar: {:#06X}", opcode),
             },
+            (0x9, _) if (opcode & 0x000F) == 0 => {
+                // 9xy0: saltar siguiente instrucción si VX != VY
+                if self.registros[x] != self.registros[y] {
+                    self.pc += 2;
+                }
+            }
             (0xA, _) => {
                 // I = nnn
                 self.indice = nnn;
@@ -207,6 +217,12 @@ impl Chip8 {
                     }
                 }
             }
+            (0xE, _) if (opcode & 0x00FF) == 0x009E => {
+                let tecla = (self.registros[x] & 0x0F) as usize;
+                if self.teclado[tecla] {
+                    self.pc += 2;
+                }
+            }
             (0xE, _) if (opcode & 0x00FF) == 0x00A1 => {
                 let tecla = (self.registros[x] & 0x0F) as usize;
                 if !self.teclado[tecla] {
@@ -217,6 +233,9 @@ impl Chip8 {
                 0x07 => self.registros[x] = self.delay_timer,
                 0x15 => self.delay_timer = self.registros[x],
                 0x18 => self.sound_timer = self.registros[x],
+                0x1E => {
+                    self.indice = self.indice.wrapping_add(self.registros[x] as u16);
+                }
                 0x29 => {
                     let digito = (self.registros[x] & 0x0F) as u16;
                     self.indice = 0x050 + digito * 5;
